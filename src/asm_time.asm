@@ -1,60 +1,49 @@
 ;Author information
 ;  Author name: Joseph Greene
 ;Project information
-;  Project title: Harmonic Series Computer
-;  Purpose: To compute the harmonic sum of an integer divisible by four. Mainly, this program is a means 
-;           to test processor performance and optimize speed of the program.
+;  Project title: Harmonic Series Calculator
+;  Purpose: Read the x86-64 time-stamp counter (TSC) with instruction serialization.
 ;  Status: Complete
-;  Project files: assign6-cdriver.cpp, assign5-computehsum.asm, assign6-time.asm, assign6-macros.inc
+;  Project files: cppdriver.cpp, computehsum.asm, asm_time.asm, general-macros.inc
 ;Module information
-;  File name: assign6-time.asm
+;  File name: src/asm_time.asm
 ;  This module's call name: gettime
 ;  Language: X86-64
-;  Syntax: Intel
-;  Date last modified: 2015-Apr-23
-;  Purpose:  To get the current ticks of the computer.
-;  Status: Complete
-;  Constraints: None
-;  Future enhancements: None so far.
-;Translator information
-;  Linux: nasm -f elf64 -Ox -l asm_time.lis -o asm_time.o assign6-time.asm
-;References and credits
-;  CS 240 Holliday website (for all the macro work)
+;  Syntax: Intel (NASM)
+;  Purpose: Read the 64-bit hardware time-stamp counter (TSC) safely under System V AMD64 ABI.
 ;
 ;========== Global declarations ===========================================================================================================================================
 
-global  gettime                                            ;Make this program callable by other programs.
+global gettime                                              ;Make this function callable by C/C++ code
 
 segment .data                                               ;Initialized data are declared here
-
 ;Nothing here
 
 segment .bss                                                ;Uninitialized data here
+;Nothing here
 
 ;===== Begin executable instructions here =================================================================================================================================
 
-segment .text                                               ;Place executable instructions in this segment.
+segment .text                                               ;Place executable instructions in this segment
 
-gettime:                                                   ;Entry point.  Execution begins here.
+gettime:                                                    ;Entry point. Execution begins here.
 
 ;==========================================================================================================================================================================
-;===== Begin the application here: get time ===============================================================================================================================
+;===== Read serialized time-stamp counter =================================================================================================================================
 ;==========================================================================================================================================================================
 
-push       rdx                                              ;Back up rdx prior to call
+push       rbx                                              ;Save callee-saved rbx (cpuid overwrites eax, ebx, ecx, edx)
 
-xor        rax, rax                                         ;Zero-out rax (precondition for cpu time call)
-xor        rdx, rdx                                         ;Zero-out rdx (precondition for cpu time call)
+xor        eax, eax                                         ;Select CPUID leaf 0 for serializing instruction execution
+cpuid                                                       ;Serialize instruction stream before reading TSC
+rdtsc                                                       ;Read 64-bit TSC into edx (upper 32 bits) and eax (lower 32 bits)
 
-cpuid                                                       ;Needed for some reason
-rdtsc                                                       ;Get time (put into low of rax and high of rdx respectively)
+shl        rdx, 32                                          ;Shift upper 32 bits of TSC into upper half of rdx
+or         rax, rdx                                         ;Combine upper and lower 32 bits into 64-bit return value rax
 
-shl        rdx, 32                                          ;Shift rdx left by 32 bits (to make room for other half of time, which is in rdx)
-or         rax, rdx                                         ;rax now holds the time (leave in there so it doesn't get overridden by restoregpr)
+pop        rbx                                              ;Restore callee-saved rbx per System V AMD64 ABI
+ret                                                         ;Return 64-bit TSC value in rax to caller
 
-pop        rdx                                              ;Restore rdx
-
-mov        rdi, rax                                         ;Copy time to rdi (for returning)
-
-ret                                                         ;Return back to caller
-
+%ifidn __OUTPUT_FORMAT__, elf64                             ;Mark stack non-executable on Linux ELF targets
+section .note.GNU-stack noalloc noexec nowrite progbits     ;Prevent GNU ld executable-stack deprecation warning
+%endif
