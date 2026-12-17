@@ -1,4 +1,4 @@
 #!/bin/bash
+set -euo pipefail
 
-rm -f *.o
-rm -f *.lis
+make clean
